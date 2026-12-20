@@ -1,0 +1,44 @@
+name: Build Video Translator Image
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Unzip project
+        run: |
+          ZIP=$(ls *.zip | head -n 1)
+          echo "Using $ZIP"
+          mkdir -p project
+          unzip -q "$ZIP" -d project
+          if [ ! -f project/Dockerfile ]; then
+            INNER=$(find project -maxdepth 2 -name Dockerfile -printf '%h\n' | head -n 1)
+            mv "$INNER" project_inner && rm -rf project && mv project_inner project
+          fi
+          ls -la project
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set image name
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/video-translator:latest" >> $GITHUB_ENV
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: project
+          push: true
+          tags: ${{ env.IMAGE }}
